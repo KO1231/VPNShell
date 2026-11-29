@@ -816,6 +816,7 @@ cmd_config() {
 						idle_uninstall
 						env_write VPNSH_IDLE_DOWN off
 						vpnsh_info "自動 down を無効にしました (定期実行の登録を外し、$IDLE_PLIST を消しました)"
+						idle_warn_old
 					else
 						idle_seconds "$2" >/dev/null || vpnsh_die "idle-down は 10m〜7d の時間 (例: 4h、90m、1d) か off です" 2
 						echo "自動 down を有効にします:" >&2
@@ -827,6 +828,7 @@ cmd_config() {
 						env_write VPNSH_IDLE_DOWN "$2"
 						idle_install
 						vpnsh_info "自動 down を有効にしました (idle-down $2)"
+						idle_warn_old
 					fi
 					;;
 				mount-root)
