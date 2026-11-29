@@ -86,6 +86,12 @@ dr_config() {
 	else
 		dr_warn "vpnsh が PATH にありません (~/.zshrc に install-shell の設定もない)"; dr_hint "vpnsh install-shell"
 	fi
+	local cmds c
+	cmds="$(idle_old_cmds)"
+	if [ -n "$cmds" ]; then
+		dr_warn "古い名前の定期実行 ($IDLE_OLD_LABEL) が残っています (不要なら外してください)"
+		while IFS= read -r c; do dr_hint "$c"; done <<<"$cmds"
+	fi
 	return 0
 }
 

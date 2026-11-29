@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 
-IDLE_LABEL="local.vpnshell.idle-down"
+IDLE_LABEL="jp.kazutech.vpnshell.idle-down"
+IDLE_OLD_LABEL="local.vpnshell.idle-down"  # 残っていれば警告する名前
 IDLE_PLIST="$HOME/Library/LaunchAgents/$IDLE_LABEL.plist"
 IDLE_INTERVAL=900                          # 確かめる間隔 (秒)
 IDLE_LAST="$VPNSH_STATE_DIR/last-active"   # 最後にシェルが開いていた・閉じた時刻 (UNIX 時間)
@@ -87,6 +88,22 @@ idle_uninstall() {
 	idle_loaded && launchctl bootout "gui/$(id -u)/$IDLE_LABEL" >/dev/null 2>&1
 	[ -f "$IDLE_PLIST" ] && rm -f "$IDLE_PLIST"
 	return 0
+}
+
+# idle_old_cmds  古い名前の登録や plist が残っていれば、外すコマンドを1行ずつ出す
+idle_old_cmds() {
+	launchctl print "gui/$(id -u)/$IDLE_OLD_LABEL" >/dev/null 2>&1 && printf 'launchctl bootout gui/%s/%s\n' "$(id -u)" "$IDLE_OLD_LABEL"
+	[ -f "$HOME/Library/LaunchAgents/$IDLE_OLD_LABEL.plist" ] && printf 'rm ~/Library/LaunchAgents/%s.plist\n' "$IDLE_OLD_LABEL"
+	return 0
+}
+
+# idle_warn_old  古い名前の登録や plist が残っていれば、外し方を添えて警告する
+idle_warn_old() {
+	local cmds
+	cmds="$(idle_old_cmds)"
+	[ -n "$cmds" ] || return 0
+	vpnsh_warn "古い名前の定期実行 ($IDLE_OLD_LABEL) が残っています。不要なら次のコマンドで外してください:"
+	printf '%s\n' "$cmds" | sed 's/^/  /' >&2
 }
 
 # idle_log <メッセージ>  記録 (古くなりすぎないよう 200 行だけ残す)

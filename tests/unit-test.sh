@@ -276,6 +276,25 @@ idle_case "一度も使っていなければ gluetun の起動から数える (�
 idle_case "gluetun が最近起動し直していれば破棄しない" 10m "" 7200 100 no
 idle_case "持ち主のいないシェルだけなら破棄する" 10m "abc 123 x orphan" 700 7200 yes
 idle_case "無効 (off) なら破棄しない" off "" 99999 99999 no
+# oldcase <古い名前の登録が残っているか (0/1)> <古い名前の plist が残っているか (0/1)>  idle_warn_old の表示を出す
+oldcase() {
+	(
+		HOME="$T/oldhome"; mkdir -p "$HOME/Library/LaunchAgents"; rm -f "$HOME/Library/LaunchAgents/local.vpnshell.idle-down.plist"
+		loaded="$1"; launchctl() { [ "$1 $2" = "print gui/$(id -u)/local.vpnshell.idle-down" ] && return "$loaded"; return 1; }
+		[ "$2" = 0 ] && : >"$HOME/Library/LaunchAgents/local.vpnshell.idle-down.plist"
+		idle_warn_old 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
+	)
+}
+OLD_HEAD="vpnsh: 警告: 古い名前の定期実行 (local.vpnshell.idle-down) が残っています。不要なら次のコマンドで外してください:"
+OLD_BOOTOUT="  launchctl bootout gui/$(id -u)/local.vpnshell.idle-down"
+OLD_RM="  rm ~/Library/LaunchAgents/local.vpnshell.idle-down.plist"
+[ "$(oldcase 0 0)" = "$OLD_HEAD
+$OLD_BOOTOUT
+$OLD_RM" ] && ok "古い名前の登録と plist が残っていれば、外すコマンドを添えて警告する" || ng "古い名前の警告が想定外: $(oldcase 0 0)"
+[ "$(oldcase 0 1)" = "$OLD_HEAD
+$OLD_BOOTOUT" ] && [ "$(oldcase 1 0)" = "$OLD_HEAD
+$OLD_RM" ] && ok "古い名前の警告では、残っているものを外すコマンドだけを出す" || ng "古い名前の警告のコマンドが想定外: $(oldcase 0 1) / $(oldcase 1 0)"
+[ -z "$(oldcase 1 1)" ] && ok "古い名前の登録も plist も無ければ警告しない" || ng "古い名前が無いのに警告した: $(oldcase 1 1)"
 
 echo "== 7. 表示の安全と使い方の誤り"
 # bash 3.2 では変数の直後の日本語が変数名の一部と読まれるので、${x} と書いていること
@@ -808,6 +827,7 @@ drcfg() {
 		mkdir -p "$VPNSH_STATE_DIR" && chmod "$3" "$VPNSH_STATE_DIR"
 		rm -f "$VPNSH_ENV_FILE"; [ "$1" = "-" ] || { printf '%s\n' "$1" >"$VPNSH_ENV_FILE"; chmod "$2" "$VPNSH_ENV_FILE"; }
 		zshrc_path() { printf '%s' "$HOME/.zshrc"; }
+		launchctl() { return "${DRCFG_OLD_LOADED:-1}"; }
 		dr dr_config
 	)
 }
@@ -816,6 +836,8 @@ drcfg() {
 [ "$(drcfg "$(with WIREGUARD_ENDPOINT_PORT 0)" 600 700)" = "NG=1 警告=0" ] && drhas "ポート番号" && ok "設定: .env の値が不正なら NG にして理由を出す (起動時と同じ検査)" || ng "不正な .env の点検が想定外"
 [ "$(drcfg "$GOOD_ENV" 644 700)" = "NG=0 警告=1" ] && drhas "権限が 644" && [ "$(drcfg "$GOOD_ENV" 600 755)" = "NG=0 警告=1" ] && drhas "state/ の権限が 755" &&
 	ok "設定: .env や state/ を他のユーザーが読める権限なら警告" || ng "権限の点検が想定外"
+[ "$(DRCFG_OLD_LOADED=0 drcfg "$GOOD_ENV" 600 700)" = "NG=0 警告=1" ] && drhas "古い名前の定期実行 (local.vpnshell.idle-down) が残っています" && drhas "→ launchctl bootout gui/$(id -u)/local.vpnshell.idle-down" && ! drhas "→ rm " &&
+	ok "設定: 古い名前の定期実行が残っていれば、外すコマンドを添えて警告" || ng "古い名前の定期実行の点検が想定外: $(cat "$T/dr.out")"
 printf 'export X=1\n' >"$DRH/.zshrc"
 [ "$( VPNSH_ORIG_PATH=/usr/bin:/bin drcfg "$GOOD_ENV" 600 700)" = "NG=0 警告=1" ] && drhas "PATH にありません" && ok "設定: install-shell の設定が無く PATH にも無ければ警告" || ng "PATH の点検が想定外"
 printf '#!/bin/sh\necho "    \\"/nonexistent/login.keychain-db\\""\n' >"$T/fake-defkc"; chmod +x "$T/fake-defkc"
